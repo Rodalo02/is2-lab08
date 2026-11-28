@@ -21,15 +21,19 @@ public class GeneradorComprobante {
     /** Desde este monto (exclusive) la boleta debe identificar al cliente con su documento. */
     private static final double MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE = 700;
     private static final double FACTOR_IGV = 1.18;
-    private static final int LONGITUD_RUC = 11;
-    private static final String PREFIJO_RUC_PERSONA_NATURAL = "10";
-    private static final String PREFIJO_RUC_EMPRESA = "20";
 
     private int correlativoBoletas = 1;
     private int correlativoFacturas = 1;
 
+    /** Firma original, usada por App y por las pruebas: agrupa los datos de facturación y delega. */
     public String generar(Reserva reserva, String tipo, String ruc, String razonSocial, String direccion,
                           boolean incluirDetalle, LocalDate fechaEmision) {
+        return generar(reserva, tipo, new DatosFacturacion(ruc, razonSocial, direccion), incluirDetalle,
+                fechaEmision);
+    }
+
+    public String generar(Reserva reserva, String tipo, DatosFacturacion facturacion, boolean incluirDetalle,
+                          LocalDate fechaEmision) {
         double total = reserva.getMontoTotal().doubleValue();
         if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new IllegalStateException("No se emite comprobante de una reserva cancelada");
@@ -39,12 +43,7 @@ public class GeneradorComprobante {
             throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
         }
         if (!esBoleta) {
-            if (!esRucValido(ruc)) {
-                throw new IllegalArgumentException("RUC invalido");
-            }
-            if (!tieneTexto(razonSocial)) {
-                throw new IllegalArgumentException("La razon social es obligatoria");
-            }
+            facturacion.validar();
         }
 
         String texto = cabeceraAgencia();
@@ -63,10 +62,10 @@ public class GeneradorComprobante {
                         + reserva.getCliente().getNumeroDocumento() + "\n";
             }
         } else {
-            texto += "Senor(es): " + razonSocial.trim() + "\n";
-            texto += "RUC: " + ruc + "\n";
-            if (tieneTexto(direccion)) {
-                texto += "Direccion: " + direccion.trim() + "\n";
+            texto += "Senor(es): " + facturacion.razonSocial().trim() + "\n";
+            texto += "RUC: " + facturacion.ruc() + "\n";
+            if (facturacion.tieneDireccion()) {
+                texto += "Direccion: " + facturacion.direccion().trim() + "\n";
             }
         }
         texto += SEPARADOR_SIMPLE;
@@ -88,15 +87,6 @@ public class GeneradorComprobante {
         texto += SEPARADOR_DOBLE;
         texto += mensajeDespedida(reserva.getCliente().getCategoria());
         return texto;
-    }
-
-    private static boolean esRucValido(String ruc) {
-        return ruc != null && ruc.length() == LONGITUD_RUC
-                && (ruc.startsWith(PREFIJO_RUC_PERSONA_NATURAL) || ruc.startsWith(PREFIJO_RUC_EMPRESA));
-    }
-
-    private static boolean tieneTexto(String valor) {
-        return valor != null && !valor.trim().isEmpty();
     }
 
     private static boolean debeIdentificarAlCliente(double total) {
