@@ -24,7 +24,7 @@ public class ReporteVentas {
     private static final String SIN_DESTINO = "-";
 
     public String generar(List<Reserva> reservas, int mes, int anio) {
-        String reporte = "REPORTE DE VENTAS " + (mes < 10 ? "0" : "") + mes + "/" + anio + "\n";
+        String reporte = "REPORTE DE VENTAS " + String.format("%02d", mes) + "/" + anio + "\n";
         reporte += SEPARADOR;
 
         // ventas nacionales
@@ -42,7 +42,7 @@ public class ReporteVentas {
             }
         }
         reporte += "Nacional:      " + reservasNacionales + " reservas, " + pasajerosNacionales + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalNacional) + "\n";
+                + formatearMonto(totalNacional) + "\n";
 
         // ventas internacionales
         double totalInternacional = 0;
@@ -59,22 +59,28 @@ public class ReporteVentas {
             }
         }
         reporte += "Internacional: " + reservasInternacionales + " reservas, " + pasajerosInternacionales + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalInternacional) + "\n";
+                + formatearMonto(totalInternacional) + "\n";
         reporte += "TOTAL:         " + (reservasNacionales + reservasInternacionales) + " reservas, " + (pasajerosNacionales + pasajerosInternacionales) + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", totalNacional + totalInternacional) + "\n";
+                + formatearMonto(totalNacional + totalInternacional) + "\n";
 
-        // comision para los vendedores segun el total vendido
-        double comision;
-        if (totalNacional + totalInternacional > LIMITE_TRAMO_MEDIO) {
-            comision = (totalNacional + totalInternacional) * TASA_COMISION_ALTA;
-        } else if (totalNacional + totalInternacional > LIMITE_TRAMO_BAJO) {
-            comision = (totalNacional + totalInternacional) * TASA_COMISION_MEDIA;
-        } else {
-            comision = (totalNacional + totalInternacional) * TASA_COMISION_BAJA;
+        double comision = calcularComision(totalNacional + totalInternacional);
+        reporte += "Comision vendedores: S/ " + formatearMonto(comision) + "\n";
+
+        reporte += "Destino mas vendido: " + destinoMasVendido(reservas, mes, anio) + "\n";
+        return reporte;
+    }
+
+    private double calcularComision(double totalVendido) {
+        if (totalVendido > LIMITE_TRAMO_MEDIO) {
+            return totalVendido * TASA_COMISION_ALTA;
+        } else if (totalVendido > LIMITE_TRAMO_BAJO) {
+            return totalVendido * TASA_COMISION_MEDIA;
         }
-        reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f", comision) + "\n";
+        return totalVendido * TASA_COMISION_BAJA;
+    }
 
-        // destino mas vendido (por pasajeros)
+    /** Destino con más pasajeros; en caso de empate, el primero en orden alfabético. */
+    private String destinoMasVendido(List<Reserva> reservas, int mes, int anio) {
         Map<String, Integer> pasajerosPorDestino = new TreeMap<>();
         for (Reserva reserva : reservas) {
             if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
@@ -95,7 +101,10 @@ public class ReporteVentas {
                 destinoTop = candidato;
             }
         }
-        reporte += "Destino mas vendido: " + destinoTop + (maxPasajeros > 0 ? " (" + maxPasajeros + " pasajeros)" : "") + "\n";
-        return reporte;
+        return destinoTop + (maxPasajeros > 0 ? " (" + maxPasajeros + " pasajeros)" : "");
+    }
+
+    private static String formatearMonto(double monto) {
+        return String.format(Locale.US, "%.2f", monto);
     }
 }
