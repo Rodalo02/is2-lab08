@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.stream.Collectors;
 
 /**
  * Reporte mensual de ventas de la agencia.
@@ -28,17 +29,11 @@ public class ReporteVentas {
         String reporte = "REPORTE DE VENTAS " + String.format("%02d", mes) + "/" + anio + "\n";
         reporte += SEPARADOR;
 
-        TotalesVentas nacional = new TotalesVentas();
-        TotalesVentas internacional = new TotalesVentas();
-        for (Reserva reserva : reservas) {
-            if (esVentaDelPeriodo(reserva, mes, anio)) {
-                if (reserva.getPaquete().getTipoDestino() == TipoDestino.NACIONAL) {
-                    nacional.agregar(reserva);
-                } else {
-                    internacional.agregar(reserva);
-                }
-            }
-        }
+        List<Reserva> ventas = reservas.stream()
+                .filter(reserva -> esVentaDelPeriodo(reserva, mes, anio))
+                .toList();
+        TotalesVentas nacional = totalizar(ventas, TipoDestino.NACIONAL);
+        TotalesVentas internacional = totalizar(ventas, TipoDestino.INTERNACIONAL);
         TotalesVentas total = nacional.sumar(internacional);
         reporte += nacional.linea("Nacional:      ");
         reporte += internacional.linea("Internacional: ");
@@ -47,7 +42,7 @@ public class ReporteVentas {
         double comision = calcularComision(total.monto());
         reporte += "Comision vendedores: S/ " + formatearMonto(comision) + "\n";
 
-        reporte += "Destino mas vendido: " + destinoMasVendido(reservas, mes, anio) + "\n";
+        reporte += "Destino mas vendido: " + destinoMasVendido(ventas) + "\n";
         return reporte;
     }
 
@@ -67,28 +62,25 @@ public class ReporteVentas {
         return totalVendido * TASA_COMISION_BAJA;
     }
 
+    /** Recorre las ventas en orden (el monto se suma en el mismo orden que antes del refactoring). */
+    private static TotalesVentas totalizar(List<Reserva> ventas, TipoDestino tipo) {
+        TotalesVentas totales = new TotalesVentas();
+        ventas.stream()
+                .filter(reserva -> reserva.getPaquete().getTipoDestino() == tipo)
+                .forEachOrdered(totales::agregar);
+        return totales;
+    }
+
     /** Destino con más pasajeros; en caso de empate, el primero en orden alfabético. */
-    private String destinoMasVendido(List<Reserva> reservas, int mes, int anio) {
-        Map<String, Integer> pasajerosPorDestino = new TreeMap<>();
-        for (Reserva reserva : reservas) {
-            if (esVentaDelPeriodo(reserva, mes, anio)) {
-                String destino = reserva.getPaquete().getDestino();
-                if (pasajerosPorDestino.containsKey(destino)) {
-                    pasajerosPorDestino.put(destino, pasajerosPorDestino.get(destino) + reserva.getPasajeros());
-                } else {
-                    pasajerosPorDestino.put(destino, reserva.getPasajeros());
-                }
-            }
-        }
-        String destinoTop = SIN_DESTINO;
-        int maxPasajeros = 0;
-        for (String candidato : pasajerosPorDestino.keySet()) {
-            if (pasajerosPorDestino.get(candidato) > maxPasajeros) {
-                maxPasajeros = pasajerosPorDestino.get(candidato);
-                destinoTop = candidato;
-            }
-        }
-        return destinoTop + (maxPasajeros > 0 ? " (" + maxPasajeros + " pasajeros)" : "");
+    private static String destinoMasVendido(List<Reserva> ventas) {
+        Map<String, Integer> pasajerosPorDestino = ventas.stream()
+                .collect(Collectors.groupingBy(reserva -> reserva.getPaquete().getDestino(), TreeMap::new,
+                        Collectors.summingInt(Reserva::getPasajeros)));
+        return pasajerosPorDestino.entrySet().stream()
+                .filter(destino -> destino.getValue() > 0)
+                .reduce((ganador, otro) -> otro.getValue() > ganador.getValue() ? otro : ganador)
+                .map(destino -> destino.getKey() + " (" + destino.getValue() + " pasajeros)")
+                .orElse(SIN_DESTINO);
     }
 
     private static String formatearMonto(double monto) {
