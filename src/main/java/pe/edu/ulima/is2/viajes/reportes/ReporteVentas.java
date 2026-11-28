@@ -14,9 +14,18 @@ import java.util.TreeMap;
  */
 public class ReporteVentas {
 
+    private static final String SEPARADOR = "----------------------------------------\n";
+    /** Tramos de comisión de los vendedores: 1 % hasta 20 000, 3 % hasta 50 000 y 5 % por encima. */
+    private static final double LIMITE_TRAMO_BAJO = 20000;
+    private static final double LIMITE_TRAMO_MEDIO = 50000;
+    private static final double TASA_COMISION_BAJA = 0.01;
+    private static final double TASA_COMISION_MEDIA = 0.03;
+    private static final double TASA_COMISION_ALTA = 0.05;
+    private static final String SIN_DESTINO = "-";
+
     public String generar(List<Reserva> reservas, int mes, int anio) {
         String reporte = "REPORTE DE VENTAS " + (mes < 10 ? "0" : "") + mes + "/" + anio + "\n";
-        reporte += "----------------------------------------\n";
+        reporte += SEPARADOR;
 
         // ventas nacionales
         double totalNacional = 0;
@@ -56,12 +65,12 @@ public class ReporteVentas {
 
         // comision para los vendedores segun el total vendido
         double comision;
-        if (totalNacional + totalInternacional > 50000) {
-            comision = (totalNacional + totalInternacional) * 0.05;
-        } else if (totalNacional + totalInternacional > 20000) {
-            comision = (totalNacional + totalInternacional) * 0.03;
+        if (totalNacional + totalInternacional > LIMITE_TRAMO_MEDIO) {
+            comision = (totalNacional + totalInternacional) * TASA_COMISION_ALTA;
+        } else if (totalNacional + totalInternacional > LIMITE_TRAMO_BAJO) {
+            comision = (totalNacional + totalInternacional) * TASA_COMISION_MEDIA;
         } else {
-            comision = (totalNacional + totalInternacional) * 0.01;
+            comision = (totalNacional + totalInternacional) * TASA_COMISION_BAJA;
         }
         reporte += "Comision vendedores: S/ " + String.format(Locale.US, "%.2f", comision) + "\n";
 
@@ -78,7 +87,7 @@ public class ReporteVentas {
                 }
             }
         }
-        String destinoTop = "-";
+        String destinoTop = SIN_DESTINO;
         int maxPasajeros = 0;
         for (String candidato : pasajerosPorDestino.keySet()) {
             if (pasajerosPorDestino.get(candidato) > maxPasajeros) {
