@@ -30,28 +30,15 @@ public class GeneradorComprobante {
 
     public String generar(Reserva reserva, String tipo, String ruc, String razonSocial, String direccion,
                           boolean incluirDetalle, LocalDate fechaEmision) {
-        String texto = "";
         double total = reserva.getMontoTotal().doubleValue();
         if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new IllegalStateException("No se emite comprobante de una reserva cancelada");
         }
-        if (tipo.equals("BOLETA")) {
-            texto += cabeceraAgencia();
-            texto += "BOLETA DE VENTA ELECTRONICA " + SERIE_BOLETA + "-" + String.format("%06d", correlativoBoletas) + "\n";
-            correlativoBoletas++;
-            texto += "Fecha de emision: " + formatearFecha(fechaEmision) + "\n";
-            texto += "Cliente: " + reserva.getCliente().getNombres() + "\n";
-            if (total > MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE) {
-                texto += "Documento: " + reserva.getCliente().getTipoDocumento() + " "
-                        + reserva.getCliente().getNumeroDocumento() + "\n";
-            }
-            texto += SEPARADOR_SIMPLE;
-            if (incluirDetalle) {
-                texto += detallePaquete(reserva.getPaquete(), reserva);
-            }
-            texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
-        } else if (tipo.equals("FACTURA")) {
-            // validar ruc
+        boolean esBoleta = tipo.equals("BOLETA");
+        if (!esBoleta && !tipo.equals("FACTURA")) {
+            throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
+        }
+        if (!esBoleta) {
             if (ruc == null || ruc.length() != LONGITUD_RUC
                     || !(ruc.startsWith(PREFIJO_RUC_PERSONA_NATURAL) || ruc.startsWith(PREFIJO_RUC_EMPRESA))) {
                 throw new IllegalArgumentException("RUC invalido");
@@ -59,19 +46,35 @@ public class GeneradorComprobante {
             if (razonSocial == null || razonSocial.trim().isEmpty()) {
                 throw new IllegalArgumentException("La razon social es obligatoria");
             }
-            texto += cabeceraAgencia();
+        }
+
+        String texto = cabeceraAgencia();
+        if (esBoleta) {
+            texto += "BOLETA DE VENTA ELECTRONICA " + SERIE_BOLETA + "-" + String.format("%06d", correlativoBoletas) + "\n";
+            correlativoBoletas++;
+        } else {
             texto += "FACTURA ELECTRONICA " + SERIE_FACTURA + "-" + String.format("%06d", correlativoFacturas) + "\n";
             correlativoFacturas++;
-            texto += "Fecha de emision: " + formatearFecha(fechaEmision) + "\n";
+        }
+        texto += "Fecha de emision: " + formatearFecha(fechaEmision) + "\n";
+        if (esBoleta) {
+            texto += "Cliente: " + reserva.getCliente().getNombres() + "\n";
+            if (total > MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE) {
+                texto += "Documento: " + reserva.getCliente().getTipoDocumento() + " "
+                        + reserva.getCliente().getNumeroDocumento() + "\n";
+            }
+        } else {
             texto += "Senor(es): " + razonSocial.trim() + "\n";
             texto += "RUC: " + ruc + "\n";
             if (direccion != null && !direccion.trim().isEmpty()) {
                 texto += "Direccion: " + direccion.trim() + "\n";
             }
-            texto += SEPARADOR_SIMPLE;
-            if (incluirDetalle) {
-                texto += detallePaquete(reserva.getPaquete(), reserva);
-            }
+        }
+        texto += SEPARADOR_SIMPLE;
+        if (incluirDetalle) {
+            texto += detallePaquete(reserva);
+        }
+        if (!esBoleta) {
             // los paquetes internacionales son exportacion de servicios y no pagan IGV
             if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
                 texto += "OP. EXONERADA: S/ " + formatearMonto(total) + "\n";
@@ -82,10 +85,8 @@ public class GeneradorComprobante {
                 texto += "OP. GRAVADA: S/ " + formatearMonto(baseImponible) + "\n";
                 texto += "IGV (18%): S/ " + formatearMonto(igv) + "\n";
             }
-            texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
-        } else {
-            throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
         }
+        texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
         texto += SEPARADOR_DOBLE;
         texto += mensajeDespedida(reserva.getCliente().getCategoria());
         return texto;
@@ -98,7 +99,8 @@ public class GeneradorComprobante {
                 + SEPARADOR_DOBLE;
     }
 
-    private String detallePaquete(PaqueteTuristico paquete, Reserva reserva) {
+    private String detallePaquete(Reserva reserva) {
+        PaqueteTuristico paquete = reserva.getPaquete();
         String detalle = "Paquete: " + paquete.getCodigo() + " - " + paquete.getDestino() + "\n";
         detalle += "Salida: " + formatearFecha(paquete.getFechaSalida()) + " (" + paquete.getDuracionDias()
                 + " dias)\n";
