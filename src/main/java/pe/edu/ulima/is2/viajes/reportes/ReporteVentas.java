@@ -4,6 +4,7 @@ import pe.edu.ulima.is2.viajes.modelo.EstadoReserva;
 import pe.edu.ulima.is2.viajes.modelo.Reserva;
 import pe.edu.ulima.is2.viajes.modelo.TipoDestino;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -32,8 +33,7 @@ public class ReporteVentas {
         int reservasNacionales = 0;
         int pasajerosNacionales = 0;
         for (Reserva reserva : reservas) {
-            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
-                    && reserva.getFechaReserva().getYear() == anio) {
+            if (esVentaDelPeriodo(reserva, mes, anio)) {
                 if (reserva.getPaquete().getTipoDestino() == TipoDestino.NACIONAL) {
                     totalNacional = totalNacional + reserva.getMontoTotal().doubleValue();
                     reservasNacionales++;
@@ -49,8 +49,7 @@ public class ReporteVentas {
         int reservasInternacionales = 0;
         int pasajerosInternacionales = 0;
         for (Reserva reserva : reservas) {
-            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
-                    && reserva.getFechaReserva().getYear() == anio) {
+            if (esVentaDelPeriodo(reserva, mes, anio)) {
                 if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
                     totalInternacional = totalInternacional + reserva.getMontoTotal().doubleValue();
                     reservasInternacionales++;
@@ -70,6 +69,13 @@ public class ReporteVentas {
         return reporte;
     }
 
+    /** Solo cuentan las reservas CONFIRMADAS hechas en el mes y año del reporte. */
+    private static boolean esVentaDelPeriodo(Reserva reserva, int mes, int anio) {
+        LocalDate fecha = reserva.getFechaReserva();
+        return reserva.getEstado() == EstadoReserva.CONFIRMADA && fecha.getMonthValue() == mes
+                && fecha.getYear() == anio;
+    }
+
     private double calcularComision(double totalVendido) {
         if (totalVendido > LIMITE_TRAMO_MEDIO) {
             return totalVendido * TASA_COMISION_ALTA;
@@ -83,8 +89,7 @@ public class ReporteVentas {
     private String destinoMasVendido(List<Reserva> reservas, int mes, int anio) {
         Map<String, Integer> pasajerosPorDestino = new TreeMap<>();
         for (Reserva reserva : reservas) {
-            if (reserva.getEstado() == EstadoReserva.CONFIRMADA && reserva.getFechaReserva().getMonthValue() == mes
-                    && reserva.getFechaReserva().getYear() == anio) {
+            if (esVentaDelPeriodo(reserva, mes, anio)) {
                 String destino = reserva.getPaquete().getDestino();
                 if (pasajerosPorDestino.containsKey(destino)) {
                     pasajerosPorDestino.put(destino, pasajerosPorDestino.get(destino) + reserva.getPasajeros());

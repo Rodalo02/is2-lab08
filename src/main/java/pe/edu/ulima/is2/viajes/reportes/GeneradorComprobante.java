@@ -39,11 +39,10 @@ public class GeneradorComprobante {
             throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
         }
         if (!esBoleta) {
-            if (ruc == null || ruc.length() != LONGITUD_RUC
-                    || !(ruc.startsWith(PREFIJO_RUC_PERSONA_NATURAL) || ruc.startsWith(PREFIJO_RUC_EMPRESA))) {
+            if (!esRucValido(ruc)) {
                 throw new IllegalArgumentException("RUC invalido");
             }
-            if (razonSocial == null || razonSocial.trim().isEmpty()) {
+            if (!tieneTexto(razonSocial)) {
                 throw new IllegalArgumentException("La razon social es obligatoria");
             }
         }
@@ -59,14 +58,14 @@ public class GeneradorComprobante {
         texto += "Fecha de emision: " + formatearFecha(fechaEmision) + "\n";
         if (esBoleta) {
             texto += "Cliente: " + reserva.getCliente().getNombres() + "\n";
-            if (total > MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE) {
+            if (debeIdentificarAlCliente(total)) {
                 texto += "Documento: " + reserva.getCliente().getTipoDocumento() + " "
                         + reserva.getCliente().getNumeroDocumento() + "\n";
             }
         } else {
             texto += "Senor(es): " + razonSocial.trim() + "\n";
             texto += "RUC: " + ruc + "\n";
-            if (direccion != null && !direccion.trim().isEmpty()) {
+            if (tieneTexto(direccion)) {
                 texto += "Direccion: " + direccion.trim() + "\n";
             }
         }
@@ -75,8 +74,7 @@ public class GeneradorComprobante {
             texto += detallePaquete(reserva);
         }
         if (!esBoleta) {
-            // los paquetes internacionales son exportacion de servicios y no pagan IGV
-            if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
+            if (esExportacionDeServicios(reserva)) {
                 texto += "OP. EXONERADA: S/ " + formatearMonto(total) + "\n";
                 texto += "IGV (18%): S/ " + formatearMonto(0.0) + "\n";
             } else {
@@ -90,6 +88,24 @@ public class GeneradorComprobante {
         texto += SEPARADOR_DOBLE;
         texto += mensajeDespedida(reserva.getCliente().getCategoria());
         return texto;
+    }
+
+    private static boolean esRucValido(String ruc) {
+        return ruc != null && ruc.length() == LONGITUD_RUC
+                && (ruc.startsWith(PREFIJO_RUC_PERSONA_NATURAL) || ruc.startsWith(PREFIJO_RUC_EMPRESA));
+    }
+
+    private static boolean tieneTexto(String valor) {
+        return valor != null && !valor.trim().isEmpty();
+    }
+
+    private static boolean debeIdentificarAlCliente(double total) {
+        return total > MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE;
+    }
+
+    /** Los paquetes internacionales son exportación de servicios y no pagan IGV. */
+    private static boolean esExportacionDeServicios(Reserva reserva) {
+        return reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL;
     }
 
     private String cabeceraAgencia() {
