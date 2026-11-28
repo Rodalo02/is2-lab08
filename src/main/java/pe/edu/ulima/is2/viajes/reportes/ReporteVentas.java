@@ -28,41 +28,23 @@ public class ReporteVentas {
         String reporte = "REPORTE DE VENTAS " + String.format("%02d", mes) + "/" + anio + "\n";
         reporte += SEPARADOR;
 
-        // ventas nacionales
-        double totalNacional = 0;
-        int reservasNacionales = 0;
-        int pasajerosNacionales = 0;
+        TotalesVentas nacional = new TotalesVentas();
+        TotalesVentas internacional = new TotalesVentas();
         for (Reserva reserva : reservas) {
             if (esVentaDelPeriodo(reserva, mes, anio)) {
                 if (reserva.getPaquete().getTipoDestino() == TipoDestino.NACIONAL) {
-                    totalNacional = totalNacional + reserva.getMontoTotal().doubleValue();
-                    reservasNacionales++;
-                    pasajerosNacionales = pasajerosNacionales + reserva.getPasajeros();
+                    nacional.agregar(reserva);
+                } else {
+                    internacional.agregar(reserva);
                 }
             }
         }
-        reporte += "Nacional:      " + reservasNacionales + " reservas, " + pasajerosNacionales + " pasajeros, S/ "
-                + formatearMonto(totalNacional) + "\n";
+        TotalesVentas total = nacional.sumar(internacional);
+        reporte += nacional.linea("Nacional:      ");
+        reporte += internacional.linea("Internacional: ");
+        reporte += total.linea("TOTAL:         ");
 
-        // ventas internacionales
-        double totalInternacional = 0;
-        int reservasInternacionales = 0;
-        int pasajerosInternacionales = 0;
-        for (Reserva reserva : reservas) {
-            if (esVentaDelPeriodo(reserva, mes, anio)) {
-                if (reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL) {
-                    totalInternacional = totalInternacional + reserva.getMontoTotal().doubleValue();
-                    reservasInternacionales++;
-                    pasajerosInternacionales = pasajerosInternacionales + reserva.getPasajeros();
-                }
-            }
-        }
-        reporte += "Internacional: " + reservasInternacionales + " reservas, " + pasajerosInternacionales + " pasajeros, S/ "
-                + formatearMonto(totalInternacional) + "\n";
-        reporte += "TOTAL:         " + (reservasNacionales + reservasInternacionales) + " reservas, " + (pasajerosNacionales + pasajerosInternacionales) + " pasajeros, S/ "
-                + formatearMonto(totalNacional + totalInternacional) + "\n";
-
-        double comision = calcularComision(totalNacional + totalInternacional);
+        double comision = calcularComision(total.monto());
         reporte += "Comision vendedores: S/ " + formatearMonto(comision) + "\n";
 
         reporte += "Destino mas vendido: " + destinoMasVendido(reservas, mes, anio) + "\n";
