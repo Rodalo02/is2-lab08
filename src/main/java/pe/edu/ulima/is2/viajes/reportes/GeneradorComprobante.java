@@ -4,10 +4,10 @@ import pe.edu.ulima.is2.viajes.modelo.CategoriaCliente;
 import pe.edu.ulima.is2.viajes.modelo.EstadoReserva;
 import pe.edu.ulima.is2.viajes.modelo.PaqueteTuristico;
 import pe.edu.ulima.is2.viajes.modelo.Reserva;
-import pe.edu.ulima.is2.viajes.modelo.TipoDestino;
 
 import java.time.LocalDate;
-import java.util.Locale;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * Genera el texto del comprobante de pago (boleta o factura) de una reserva.
@@ -16,14 +16,13 @@ public class GeneradorComprobante {
 
     private static final String SEPARADOR_DOBLE = "========================================\n";
     private static final String SEPARADOR_SIMPLE = "----------------------------------------\n";
-    private static final String SERIE_BOLETA = "B001";
-    private static final String SERIE_FACTURA = "F001";
-    /** Desde este monto (exclusive) la boleta debe identificar al cliente con su documento. */
-    private static final double MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE = 700;
-    private static final double FACTOR_IGV = 1.18;
+    private static final String CABECERA_AGENCIA = SEPARADOR_DOBLE
+            + "       AGENCIA DE VIAJES ULIMA TOURS\n"
+            + "            RUC 20123456789\n"
+            + SEPARADOR_DOBLE;
 
-    private int correlativoBoletas = 1;
-    private int correlativoFacturas = 1;
+    /** Último número emitido por serie (B001, F001...). Cada serie lleva su propio correlativo. */
+    private final Map<String, Integer> correlativos = new HashMap<>();
 
     /** Firma original, usada por App y por las pruebas: agrupa los datos de facturación y delega. */
     public String generar(Reserva reserva, String tipo, String ruc, String razonSocial, String direccion,
@@ -34,84 +33,39 @@ public class GeneradorComprobante {
 
     public String generar(Reserva reserva, String tipo, DatosFacturacion facturacion, boolean incluirDetalle,
                           LocalDate fechaEmision) {
-        double total = reserva.getMontoTotal().doubleValue();
         if (reserva.getEstado() == EstadoReserva.CANCELADA) {
             throw new IllegalStateException("No se emite comprobante de una reserva cancelada");
         }
-        boolean esBoleta = tipo.equals("BOLETA");
-        if (!esBoleta && !tipo.equals("FACTURA")) {
-            throw new IllegalArgumentException("Tipo de comprobante desconocido: " + tipo);
-        }
-        if (!esBoleta) {
-            facturacion.validar();
-        }
+        TipoComprobante comprobante = TipoComprobante.crear(tipo, facturacion);
 
-        String texto = cabeceraAgencia();
-        if (esBoleta) {
-            texto += "BOLETA DE VENTA ELECTRONICA " + SERIE_BOLETA + "-" + String.format("%06d", correlativoBoletas) + "\n";
-            correlativoBoletas++;
-        } else {
-            texto += "FACTURA ELECTRONICA " + SERIE_FACTURA + "-" + String.format("%06d", correlativoFacturas) + "\n";
-            correlativoFacturas++;
-        }
-        texto += "Fecha de emision: " + formatearFecha(fechaEmision) + "\n";
-        if (esBoleta) {
-            texto += "Cliente: " + reserva.getCliente().getNombres() + "\n";
-            if (debeIdentificarAlCliente(total)) {
-                texto += "Documento: " + reserva.getCliente().getTipoDocumento() + " "
-                        + reserva.getCliente().getNumeroDocumento() + "\n";
-            }
-        } else {
-            texto += "Senor(es): " + facturacion.razonSocial().trim() + "\n";
-            texto += "RUC: " + facturacion.ruc() + "\n";
-            if (facturacion.tieneDireccion()) {
-                texto += "Direccion: " + facturacion.direccion().trim() + "\n";
-            }
-        }
+        String texto = CABECERA_AGENCIA;
+        texto += comprobante.titulo() + " " + numerar(comprobante.serie()) + "\n";
+        texto += "Fecha de emision: " + Formatos.fecha(fechaEmision) + "\n";
+        texto += comprobante.datosAdquiriente(reserva);
         texto += SEPARADOR_SIMPLE;
         if (incluirDetalle) {
             texto += detallePaquete(reserva);
         }
-        if (!esBoleta) {
-            if (esExportacionDeServicios(reserva)) {
-                texto += "OP. EXONERADA: S/ " + formatearMonto(total) + "\n";
-                texto += "IGV (18%): S/ " + formatearMonto(0.0) + "\n";
-            } else {
-                double baseImponible = total / FACTOR_IGV;
-                double igv = total - baseImponible;
-                texto += "OP. GRAVADA: S/ " + formatearMonto(baseImponible) + "\n";
-                texto += "IGV (18%): S/ " + formatearMonto(igv) + "\n";
-            }
-        }
-        texto += "TOTAL: S/ " + formatearMonto(total) + "\n";
+        texto += comprobante.desgloseImpuestos(reserva);
+        texto += "TOTAL: S/ " + Formatos.monto(reserva.getMontoTotal().doubleValue()) + "\n";
         texto += SEPARADOR_DOBLE;
         texto += mensajeDespedida(reserva.getCliente().getCategoria());
         return texto;
     }
 
-    private static boolean debeIdentificarAlCliente(double total) {
-        return total > MONTO_MINIMO_PARA_IDENTIFICAR_CLIENTE;
-    }
-
-    /** Los paquetes internacionales son exportación de servicios y no pagan IGV. */
-    private static boolean esExportacionDeServicios(Reserva reserva) {
-        return reserva.getPaquete().getTipoDestino() == TipoDestino.INTERNACIONAL;
-    }
-
-    private String cabeceraAgencia() {
-        return SEPARADOR_DOBLE
-                + "       AGENCIA DE VIAJES ULIMA TOURS\n"
-                + "            RUC 20123456789\n"
-                + SEPARADOR_DOBLE;
+    /** Devuelve "SERIE-NNNNNN" con el siguiente correlativo de la serie. */
+    private String numerar(String serie) {
+        int numero = correlativos.merge(serie, 1, Integer::sum);
+        return serie + "-" + String.format("%06d", numero);
     }
 
     private String detallePaquete(Reserva reserva) {
         PaqueteTuristico paquete = reserva.getPaquete();
         String detalle = "Paquete: " + paquete.getCodigo() + " - " + paquete.getDestino() + "\n";
-        detalle += "Salida: " + formatearFecha(paquete.getFechaSalida()) + " (" + paquete.getDuracionDias()
+        detalle += "Salida: " + Formatos.fecha(paquete.getFechaSalida()) + " (" + paquete.getDuracionDias()
                 + " dias)\n";
         detalle += "Pasajeros: " + reserva.getPasajeros() + " x S/ "
-                + formatearMonto(paquete.getPrecioPorPersona().doubleValue()) + "\n";
+                + Formatos.monto(paquete.getPrecioPorPersona().doubleValue()) + "\n";
         if (reserva.isSeguroCancelacion()) {
             detalle += "Incluye seguro de cancelacion\n";
         }
@@ -119,20 +73,10 @@ public class GeneradorComprobante {
     }
 
     private String mensajeDespedida(CategoriaCliente categoria) {
-        if (categoria == CategoriaCliente.VIP) {
-            return "Gracias por ser cliente VIP!\n";
-        } else if (categoria == CategoriaCliente.FRECUENTE) {
-            return "Gracias por viajar nuevamente con nosotros\n";
-        }
-        return "Gracias por su preferencia\n";
-    }
-
-    /** dd/MM/aaaa */
-    private static String formatearFecha(LocalDate fecha) {
-        return String.format("%02d/%02d/%d", fecha.getDayOfMonth(), fecha.getMonthValue(), fecha.getYear());
-    }
-
-    private static String formatearMonto(double monto) {
-        return String.format(Locale.US, "%.2f", monto);
+        return switch (categoria) {
+            case VIP -> "Gracias por ser cliente VIP!\n";
+            case FRECUENTE -> "Gracias por viajar nuevamente con nosotros\n";
+            case REGULAR -> "Gracias por su preferencia\n";
+        };
     }
 }

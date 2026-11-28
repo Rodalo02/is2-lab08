@@ -2,8 +2,6 @@ package pe.edu.ulima.is2.viajes.reportes;
 
 import pe.edu.ulima.is2.viajes.modelo.Reserva;
 
-import java.util.Locale;
-
 /** Acumula la cantidad de reservas, de pasajeros y el monto vendido de un grupo de reservas. */
 final class TotalesVentas {
 
@@ -32,6 +30,6 @@ final class TotalesVentas {
     /** Ej.: "Nacional:      3 reservas, 8 pasajeros, S/ 8917.00" */
     String linea(String etiqueta) {
         return etiqueta + reservas + " reservas, " + pasajeros + " pasajeros, S/ "
-                + String.format(Locale.US, "%.2f", monto) + "\n";
+                + Formatos.monto(monto) + "\n";
     }
 }

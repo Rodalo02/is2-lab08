@@ -6,7 +6,6 @@ import pe.edu.ulima.is2.viajes.modelo.TipoDestino;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
@@ -40,7 +39,7 @@ public class ReporteVentas {
         reporte += total.linea("TOTAL:         ");
 
         double comision = calcularComision(total.monto());
-        reporte += "Comision vendedores: S/ " + formatearMonto(comision) + "\n";
+        reporte += "Comision vendedores: S/ " + Formatos.monto(comision) + "\n";
 
         reporte += "Destino mas vendido: " + destinoMasVendido(ventas) + "\n";
         return reporte;
@@ -81,9 +80,5 @@ public class ReporteVentas {
                 .reduce((ganador, otro) -> otro.getValue() > ganador.getValue() ? otro : ganador)
                 .map(destino -> destino.getKey() + " (" + destino.getValue() + " pasajeros)")
                 .orElse(SIN_DESTINO);
-    }
-
-    private static String formatearMonto(double monto) {
-        return String.format(Locale.US, "%.2f", monto);
     }
 }
